@@ -1,0 +1,36 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>QR 연속 스캔</title>
+<style>html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.35 system-ui,"Noto Sans KR",sans-serif}
+.top{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:10px 12px;background:#1f4e79;z-index:3}
+.top b{flex:1;font-size:16px}.top button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:9px 14px;background:#fff;color:#1f4e79}.top .ok{background:#2e7d32;color:#fff}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+.fr{position:fixed;left:50%;top:44%;width:min(70vw,62vh);aspect-ratio:1;transform:translate(-50%,-50%);border:4px solid rgba(255,255,255,.9);border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);z-index:2}
+.fr.hit{border-color:#4caf50}
+.log{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:rgba(0,0,0,.8);z-index:3;padding:6px 10px env(safe-area-inset-bottom)}
+.log div{padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.15);font-size:14px}.g{color:#81c784}.w{color:#ffd54f}.e{color:#ef9a9a}
+.st{position:fixed;left:0;right:0;top:56px;text-align:center;z-index:3;font-size:13px;color:#ddd}</style></head><body>
+<div class="top"><b>QR 연속 스캔 · <span id="n">0</span>건</b><button id="sw" type="button">🔄</button><button id="ok" class="ok" type="button">완료 ✓</button></div>
+<div class="st" id="st">카메라를 켜는 중…</div><video id="v" playsinline muted></video><div class="fr" id="fr"></div><div class="log" id="log"></div>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+const $=i=>document.getElementById(i),v=$("v"),st=$("st"),lg=$("log");let face="environment",stream=null,det=null,last={},n=0,id=0;
+const cv=document.createElement("canvas"),cx=cv.getContext("2d",{willReadFrequently:true});
+function beep(f){try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f||1200;g.gain.value=.15;o.connect(g);g.connect(a.destination);o.start();setTimeout(()=>{o.stop();a.close()},120)}catch(_){}}
+function line(c,t){const d=document.createElement("div");d.className=c;d.textContent=t;lg.prepend(d)}
+const P={};
+function send(t){if(!window.opener||window.opener.closed){line("e","✖ 수불관리 화면이 닫혔습니다 — "+t);return}id++;P[id]=t;window.opener.postMessage({ivcam:"code",t,id},"*")}
+window.addEventListener("message",e=>{const d=e.data;if(!d||d.ivcam!=="res")return;const t=P[d.id];delete P[d.id];
+  if(d.ok){n++;$("n").textContent=n;line(d.warn?"w":"g",(d.warn?"⚠ ":"✔ ")+d.msg+(d.warn?" — "+d.warn:""));beep(1200);try{navigator.vibrate&&navigator.vibrate(80)}catch(_){}}
+  else{line("e","✖ "+d.msg);beep(400);try{navigator.vibrate&&navigator.vibrate([60,60,60])}catch(_){}}});
+function found(t){t=String(t||"").trim();if(!t)return;if(last[t])return;last[t]=1;$("fr").classList.add("hit");setTimeout(()=>$("fr").classList.remove("hit"),400);send(t)}
+async function start(){try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(_){}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:face},width:{ideal:1280},height:{ideal:960}},audio:false});v.srcObject=stream;await v.play().catch(()=>{});st.textContent="QR을 네모 안에 비추세요 · 다음 QR로 옮기면 계속 읽습니다"}
+  catch(e){st.innerHTML='<span class="e">카메라를 켤 수 없습니다 ('+(e.name||e.message)+') — 주소창 왼쪽 자물쇠에서 카메라 허용</span>'}}
+async function loop(){try{if(v.readyState>=2&&v.videoWidth){if(det){(await det.detect(v)).forEach(x=>found(x.rawValue))}
+  else if(window.jsQR){const w=Math.min(800,v.videoWidth),h=Math.round(v.videoHeight*w/v.videoWidth);cv.width=w;cv.height=h;cx.drawImage(v,0,0,w,h);const d=cx.getImageData(0,0,w,h),r=jsQR(d.data,w,h,{inversionAttempts:"dontInvert"});if(r)found(r.data)}}}catch(_){}
+  setTimeout(()=>requestAnimationFrame(loop),det?120:200)}
+$("sw").onclick=()=>{face=face==="environment"?"user":"environment";start()};
+$("ok").onclick=()=>{try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(_){}try{window.opener&&window.opener.postMessage({ivcam:"done"},"*")}catch(_){}window.close();setTimeout(()=>{st.textContent="이 창을 닫고 수불관리 화면으로 돌아가세요"},300)};
+window.addEventListener("pagehide",()=>{try{window.opener&&window.opener.postMessage({ivcam:"done"},"*")}catch(_){}});
+if(!window.opener){st.innerHTML='<span class="e">수불관리 화면의 [카메라 연속 스캔] 버튼으로 열어야 목록에 들어갑니다</span>'}
+(async()=>{try{if("BarcodeDetector" in window){const f=await BarcodeDetector.getSupportedFormats();if(f.includes("qr_code"))det=new BarcodeDetector({formats:["qr_code"]})}}catch(_){}await start();loop()})();
+</script></body></html>
