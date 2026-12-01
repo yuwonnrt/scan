@@ -3,12 +3,12 @@
 .top{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:10px 12px;background:#1f4e79;z-index:3}
 .top b{flex:1;font-size:16px}.top button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:9px 14px;background:#fff;color:#1f4e79}.top .ok{background:#2e7d32;color:#fff}
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
-.fr{position:fixed;left:50%;top:44%;width:min(70vw,62vh);aspect-ratio:1;transform:translate(-50%,-50%);border:4px solid rgba(255,255,255,.9);border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);z-index:2}
+.fr{position:fixed;left:50%;top:calc(56px + (55vh - 56px)/2);width:var(--fw,42vw);max-width:40vh;aspect-ratio:1;transform:translate(-50%,-50%);border:4px solid rgba(255,255,255,.9);border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);z-index:2}
 .fr.hit{border-color:#4caf50}
-.log{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:rgba(0,0,0,.8);z-index:3;padding:6px 10px env(safe-area-inset-bottom)}
-.log div{padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.15);font-size:14px}.g{color:#81c784}.w{color:#ffd54f}.e{color:#ef9a9a}
+.log{position:fixed;left:0;right:0;bottom:0;height:45vh;overflow:auto;background:rgba(15,18,22,.96);z-index:3;padding:6px 10px env(safe-area-inset-bottom)}
+.log div{padding:4px 2px;border-bottom:1px solid rgba(255,255,255,.12);font-size:13px;line-height:1.3;word-break:break-all}.g{color:#81c784}.w{color:#ffd54f}.e{color:#ef9a9a}
 .st{position:fixed;left:0;right:0;top:56px;text-align:center;z-index:3;font-size:13px;color:#ddd}</style></head><body>
-<div class="top"><b>QR 연속 스캔 · <span id="n">0</span>건</b><button id="sw" type="button">🔄</button><button id="ok" class="ok" type="button">완료 ✓</button></div>
+<div class="top"><b>QR 연속 스캔 · <span id="n">0</span>건</b><button id="sz" type="button" title="스캔 네모 크기">▣ 작게</button><button id="sw" type="button">🔄</button><button id="ok" class="ok" type="button">완료 ✓</button></div>
 <div class="st" id="st">카메라를 켜는 중…</div><video id="v" playsinline muted></video><div class="fr" id="fr"></div><div class="log" id="log"></div>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
@@ -23,11 +23,18 @@ window.addEventListener("message",e=>{const d=e.data;if(!d||d.ivcam!=="res")retu
   else{line("e","✖ "+d.msg);beep(400);try{navigator.vibrate&&navigator.vibrate([60,60,60])}catch(_){}}});
 function found(t){t=String(t||"").trim();if(!t)return;if(last[t])return;last[t]=1;$("fr").classList.add("hit");setTimeout(()=>$("fr").classList.remove("hit"),400);send(t)}
 async function start(){try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(_){}
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:face},width:{ideal:1280},height:{ideal:960}},audio:false});v.srcObject=stream;await v.play().catch(()=>{});st.textContent="QR을 네모 안에 비추세요 · 다음 QR로 옮기면 계속 읽습니다"}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:face},width:{ideal:1280},height:{ideal:960}},audio:false});v.srcObject=stream;await v.play().catch(()=>{});st.textContent="네모 안의 QR만 읽습니다 · 다음 QR로 옮기면 계속 읽습니다"}
   catch(e){st.innerHTML='<span class="e">카메라를 켤 수 없습니다 ('+(e.name||e.message)+') — 주소창 왼쪽 자물쇠에서 카메라 허용</span>'}}
-async function loop(){try{if(v.readyState>=2&&v.videoWidth){if(det){(await det.detect(v)).forEach(x=>found(x.rawValue))}
-  else if(window.jsQR){const w=Math.min(800,v.videoWidth),h=Math.round(v.videoHeight*w/v.videoWidth);cv.width=w;cv.height=h;cx.drawImage(v,0,0,w,h);const d=cx.getImageData(0,0,w,h),r=jsQR(d.data,w,h,{inversionAttempts:"dontInvert"});if(r)found(r.data)}}}catch(_){}
-  setTimeout(()=>requestAnimationFrame(loop),det?120:200)}
+function crop(){const r=$("fr").getBoundingClientRect(),W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight,k=Math.max(W/vw,H/vh),ox=(W-vw*k)/2,oy=(H-vh*k)/2;
+  let x=(r.left-ox)/k,y=(r.top-oy)/k,w=r.width/k,h=r.height/k;x=Math.max(0,x);y=Math.max(0,y);w=Math.min(vw-x,w);h=Math.min(vh-y,h);
+  const sc=Math.min(1,640/Math.max(w,h));cv.width=Math.round(w*sc);cv.height=Math.round(h*sc);cx.drawImage(v,x,y,w,h,0,0,cv.width,cv.height)}
+async function loop(){try{if(v.readyState>=2&&v.videoWidth){crop();
+  if(det){(await det.detect(cv)).forEach(x=>found(x.rawValue))}
+  else if(window.jsQR){const d=cx.getImageData(0,0,cv.width,cv.height),r=jsQR(d.data,cv.width,cv.height,{inversionAttempts:"attemptBoth"});if(r)found(r.data)}}}catch(_){}
+  setTimeout(()=>requestAnimationFrame(loop),det?120:180)}
+const SZ=[["작게","42vw"],["중간","58vw"],["크게","78vw"]];let si=0;try{si=+localStorage.getItem("ivscan.sz")||0}catch(_){}
+function setSz(){if(!SZ[si])si=0;document.documentElement.style.setProperty("--fw",SZ[si][1]);$("sz").textContent="▣ "+SZ[si][0]}setSz();
+$("sz").onclick=()=>{si=(si+1)%SZ.length;try{localStorage.setItem("ivscan.sz",si)}catch(_){}setSz()};
 $("sw").onclick=()=>{face=face==="environment"?"user":"environment";start()};
 $("ok").onclick=()=>{try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(_){}try{window.opener&&window.opener.postMessage({ivcam:"done"},"*")}catch(_){}window.close();setTimeout(()=>{st.textContent="이 창을 닫고 수불관리 화면으로 돌아가세요"},300)};
 window.addEventListener("pagehide",()=>{try{window.opener&&window.opener.postMessage({ivcam:"done"},"*")}catch(_){}});
